@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NutriTrack - Asisten Diet Pribadi</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Import Maps untuk resolusi modul React (Mengatasi error jsx-runtime) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "react/jsx-runtime": "https://esm.sh/react@18.2.0/jsx-runtime"
+        }
+    }
+    </script>
+    
+    <!-- Babel untuk kompilasi JSX di Browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased overflow-hidden">
+
+    <div id="root"></div>
+
+    <!-- Script App.jsx yang dikonversi untuk HTML Standalone -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useMemo, useEffect } from "react";
+        import { createRoot } from "react-dom/client";
+        
+        // Import Firebase via ES Modules CDN (Versi 10 kompatibel browser)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+        // Konfigurasi Firebase Milik Baginda
+        const firebaseConfig = {
+            apiKey: "AIzaSyCAbjdiB41Qu14SBaCs4AurV3HbbYcAXjs",
+            authDomain: "nutri-health-955cc.firebaseapp.com",
+            projectId: "nutri-health-955cc",
+            storageBucket: "nutri-health-955cc.firebasestorage.app",
+            messagingSenderId: "608687504034",
+            appId: "1:608687504034:web:2f620cba8a45c1acdf35fb"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        // ID Dokumen yang digunakan sebagai root di Firestore
+        const appId = "nutritrack-production"; 
+
+        // ==========================================
+        // KOMPONEN IKON SVG (Pengganti Lucide-React)
+        // ==========================================
+        const Icon = ({ name, size = 24, className = '', strokeWidth = 2 }) => {
+            const icons = {
+                Activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
+                CheckSquare: <><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><polyline points="9 11 12 14 22 4"/></>,
+                Lightbulb: <><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></>,
+                User: <><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>,
+                Plus: <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
+                Trash2: <><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></>,
+                CheckCircle2: <><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></>,
+                Droplets: <><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7 2.9 7 2.9s-2.29 6.16-2.29 6.16c-1.14.93-1.71 2.03-1.71 3.19C3 14.47 4.8 16.3 7 16.3Z"/><path d="M20.56 12.87c0-1.46-.71-2.84-2.14-4S15 4.5 15 4.5s-2.86 7.76-2.86 7.76c-1.43 1.16-2.14 2.54-2.14 4 0 2.22 2.24 4.02 5 4.02s5-1.8 5-4.02Z"/></>,
+                Calendar: <><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
+                ChevronRight: <polyline points="9 18 15 12 9 6"/>,
+                ChevronLeft: <polyline points="15 18 9 12 15 6"/>,
+                Check: <polyline points="20 6 9 17 4 12"/>,
+                Flame: <><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></>,
+                Target: <><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></>,
+                Loader2: <path d="M21 12a9 9 0 1 1-6.219-8.56"/>,
+                Dumbbell: <><path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/></>,
+                Home: <><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></>,
+                LineChart: <><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></>,
+                ShoppingCart: <><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></>
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name]}
+                </svg>
+            );
+        };
+
+        // ==========================================
+        // KOMPONEN UTAMA (APP)
+        // ==========================================
+        const App = () => {
+            // State Navigasi & UI
+            const [appState, setAppState] = useState('loading'); 
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [onboardingStep, setOnboardingStep] = useState(1);
+            const [isAddingFood, setIsAddingFood] = useState(false);
+            const [selectedMealType, setSelectedMealType] = useState('breakfast');
+            const [notification, setNotification] = useState(null);
+            const [activePlanDay, setActivePlanDay] = useState(0);
+            const [showGroceryList, setShowGroceryList] = useState(false);
+            const [checkedGroceries, setCheckedGroceries] = useState({});
+            
+            // State Autentikasi & Akun
+            const [user, setUser] = useState(null);
+            const [authForm, setAuthForm] = useState({ email: '', password: '' });
+            const [authLoading, setAuthLoading] = useState(false);
+            const [authErrorMsg, setAuthErrorMsg] = useState(null);
+
+            // State Profil Pengguna
+            const [profile, setProfile] = useState({
+                name: '', gender: 'female', age: 25, weight: 65, targetWeight: 55,
+                height: 160, activityLevel: 'light', goal: 'lose',
+                healthCondition: 'normal', dietType: 'omnivore', mealHabit: 'regular',
+            });
+
+            // State Log Harian & Tracker
+            const [dailyLog, setDailyLog] = useState({
+                water: 2, meals: { breakfast: [], lunch: [], dinner: [], snacks: [] }
+            });
+
+            // State To-Do List & Olahraga
+            const [todos, setTodos] = useState([]);
+            const [workoutProgress, setWorkoutProgress] = useState({});
+            const [weightHistory, setWeightHistory] = useState([]);
+            const [newWeightInput, setNewWeightInput] = useState('');
+
+            const showNotification = (message) => {
+                setNotification(message);
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            // 1. Inisialisasi Auth
+            useEffect(() => {
+                const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+                setUser(currentUser);
+                if (!currentUser) { setAppState('landing'); }
+                });
+                return () => unsubscribe();
+            }, []);
+
+            // 2. Fetch Data dari Firestore
+            useEffect(() => {
+                if (!user) return;
+                const userId = user.uid;
+
+                const profileRef = doc(db, 'artifacts', appId, 'users', userId, 'profile', 'data');
+                const unsubProfile = onSnapshot(profileRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        setProfile(docSnap.data());
+                        setAppState('dashboard');
+                    } else {
+                        setAppState('onboarding');
+                    }
+                }, (error) => console.error("Profile error:", error));
+
+                const logRef = doc(db, 'artifacts', appId, 'users', userId, 'dailyLog', 'data');
+                const unsubLog = onSnapshot(logRef, (docSnap) => {
+                    if (docSnap.exists()) setDailyLog(docSnap.data());
+                });
+
+                const todosRef = collection(db, 'artifacts', appId, 'users', userId, 'todos');
+                const unsubTodos = onSnapshot(todosRef, (snapshot) => {
+                    setTodos(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+                });
+
+                const workoutRef = doc(db, 'artifacts', appId, 'users', userId, 'workoutProgress', 'data');
+                const unsubWorkout = onSnapshot(workoutRef, (docSnap) => {
+                    if (docSnap.exists()) setWorkoutProgress(docSnap.data());
+                });
+
+                const weightRef = doc(db, 'artifacts', appId, 'users', userId, 'weightHistory', 'data');
+                const unsubWeight = onSnapshot(weightRef, (docSnap) => {
+                    if (docSnap.exists()) setWeightHistory(docSnap.data().logs || []);
+                });
+
+                return () => { unsubProfile(); unsubLog(); unsubTodos(); unsubWorkout(); unsubWeight(); };
+            }, [user]);
+
+            // Kalkulator BMR & TDEE Otomatis
+            const calculations = useMemo(() => {
+                let bmr = 10 * profile.weight + 6.25 * profile.height - 5 * profile.age;
+                bmr += profile.gender === 'male' ? 5 : -161;
+
+                const activityMultipliers = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.9 };
+                const tdee = Math.round(bmr * activityMultipliers[profile.activityLevel]);
+
+                let targetCalories = tdee;
+                if (profile.goal === 'lose') targetCalories -= 500;
+                if (profile.goal === 'gain') targetCalories += 300;
+
+                let pCarbs = 0.45, pProtein = 0.30, pFat = 0.25;
+
+                if (profile.healthCondition === 'diabetes') {
+                    pCarbs = 0.35; pFat = 0.35;   
+                } else if (profile.healthCondition === 'cholesterol') {
+                    pFat = 0.20; pCarbs = 0.50; 
+                }
+
+                if (profile.dietType === 'vegan' || profile.dietType === 'vegetarian') {
+                    pCarbs += 0.05; pProtein -= 0.05;
+                }
+
+                const targetProtein = Math.round((targetCalories * pProtein) / 4);
+                const targetCarbs = Math.round((targetCalories * pCarbs) / 4);
+                const targetFat = Math.round((targetCalories * pFat) / 9);
+
+                const bmi = (profile.weight / Math.pow(profile.height / 100, 2)).toFixed(1);
+                let bmiStatus = '';
+                if (bmi < 18.5) bmiStatus = 'Kurus';
+                else if (bmi < 24.9) bmiStatus = 'Normal';
+                else if (bmi < 29.9) bmiStatus = 'Kelebihan Berat Badan';
+                else bmiStatus = 'Obesitas';
+
+                return { bmr, tdee, targetCalories, targetProtein, targetCarbs, targetFat, bmi, bmiStatus, pCarbs, pProtein, pFat };
+            }, [profile]);
+
+            const currentMacros = useMemo(() => {
+                let cal = 0, pro = 0, crb = 0, fat = 0;
+                Object.values(dailyLog.meals).flat().forEach(food => {
+                    cal += food.calories; pro += food.protein; crb += food.carbs; fat += food.fat;
+                });
+                return { calories: cal, protein: pro, carbs: crb, fat: fat };
+            }, [dailyLog]);
+
+            // Saran Olahraga Pintar Mingguan
+            const weeklyWorkoutPlan = useMemo(() => {
+                const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+                const isLowImpact = calculations.bmiStatus === 'Obesitas' || calculations.bmiStatus === 'Kelebihan Berat Badan';
+                const isHyper = profile.healthCondition === 'hypertension';
+                const isGain = profile.goal === 'gain';
+
+                let plan = [];
+                if (isGain) {
+                    plan = [
+                        { name: 'Angkat Beban: Dada & Tricep', duration: '45 Min', cal: 200, icon: '🏋️' },
+                        { name: 'Angkat Beban: Punggung & Bicep', duration: '45 Min', cal: 200, icon: '🏋️' },
+                        { name: 'Istirahat Total', duration: '-', cal: 0, icon: '🛌' },
+                        { name: 'Angkat Beban: Kaki & Perut', duration: '50 Min', cal: 250, icon: '🦵' },
+                        { name: 'Angkat Beban: Bahu', duration: '40 Min', cal: 180, icon: '💪' },
+                        { name: 'Istirahat Total', duration: '-', cal: 0, icon: '🛌' },
+                        { name: 'Kardio Ringan', duration: '30 Min', cal: 150, icon: '🚶' },
+                    ];
+                } else if (isLowImpact || isHyper) {
+                    plan = [
+                        { name: 'Jalan Cepat', duration: '30 Min', cal: 150, icon: '🚶' },
+                        { name: 'Senam Ringan', duration: '20 Min', cal: 120, icon: '🤸' },
+                        { name: 'Peregangan (Stretching)', duration: '15 Min', cal: 50, icon: '🧘' },
+                        { name: 'Berenang / Sepeda Santai', duration: '30 Min', cal: 200, icon: '🚴' },
+                        { name: 'Jalan Sore', duration: '40 Min', cal: 180, icon: '🚶' },
+                        { name: 'Istirahat Total', duration: '-', cal: 0, icon: '🛌' },
+                        { name: 'Yoga Pemula', duration: '30 Min', cal: 100, icon: '🧘' },
+                    ];
+                } else {
+                    plan = [
+                        { name: 'Lari Pagi (Jogging)', duration: '30 Min', cal: 250, icon: '🏃' },
+                        { name: 'Latihan Beban Tubuh', duration: '25 Min', cal: 180, icon: '💪' },
+                        { name: 'Yoga', duration: '20 Min', cal: 80, icon: '🧘' },
+                        { name: 'HIIT Cardio', duration: '20 Min', cal: 300, icon: '🔥' },
+                        { name: 'Latihan Inti (Core)', duration: '25 Min', cal: 150, icon: '🤸' },
+                        { name: 'Istirahat Total', duration: '-', cal: 0, icon: '🛌' },
+                        { name: 'Sepeda Jarak Jauh', duration: '45 Min', cal: 400, icon: '🚴' },
+                    ];
+                }
+                return days.map((day, i) => ({ id: `w_day_${i}`, dayName: day, ...plan[i] }));
+            }, [profile, calculations]);
+
+            // Rencana Menu Mingguan Cerdas
+            const weeklyMealPlan = useMemo(() => {
+                const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+                const isVegan = profile.dietType === 'vegan';
+                const isVeg = profile.dietType === 'vegetarian' || isVegan;
+                const isLowCarb = profile.healthCondition === 'diabetes';
+                const isLowFat = profile.healthCondition === 'cholesterol';
+                const isGerd = profile.healthCondition === 'gerd';
+
+                const baseCarb = isLowCarb ? 'Nasi Merah/Oat' : 'Nasi Putih/Kentang';
+                const proChicken = isVeg ? 'Tempe Bacem' : 'Dada Ayam';
+                const proFish = isVeg ? 'Tahu Sutra Kukus' : 'Ikan Bakar';
+                const proEgg = isVegan ? 'Tahu Orak-Arik' : 'Telur Rebus';
+                const proMeat = isVeg ? 'Tumis Jamur Tiram' : 'Daging Sapi Lada Hitam (Tanpa Lemak)';
+                
+                const masakMethod = isLowFat ? 'Rebus/Kukus' : 'Tumis';
+                const tCal = calculations.targetCalories;
+                const bCal = Math.round(tCal * 0.25);
+                const lCal = Math.round(tCal * 0.35);
+                const sCal = Math.round(tCal * 0.15);
+                const dCal = tCal - bCal - lCal - sCal; 
+
+                return days.map((day, i) => ({
+                    id: i, dayName: day, totalCal: tCal,
+                    meals: [
+                        { id: 'm1', type: 'Sarapan', time: '07:00', icon: '☀️', name: i % 2 === 0 ? `Oatmeal & Pisang` : `Roti Gandum & ${proEgg}`, cal: bCal },
+                        { id: 'm2', type: 'Makan Siang', time: '12:30', icon: '🌞', name: `${baseCarb} + ${i % 3 === 0 ? proFish : proChicken} ${masakMethod} + Sayur Bening`, cal: lCal },
+                        { id: 'm3', type: 'Camilan', time: '15:30', icon: '🍎', name: i % 2 === 0 ? (isGerd ? 'Melon/Semangka' : 'Apel/Pir') : (isVegan ? 'Kacang Edamame' : 'Yogurt Rendah Lemak'), cal: sCal },
+                        { id: 'm4', type: 'Makan Malam', time: '19:00', icon: '🌙', name: `${isLowCarb ? 'Salad Sayur Lauk' : baseCarb} + ${i % 2 === 0 ? proMeat : proChicken} + Brokoli Kukus`, cal: dCal }
+                    ]
+                }));
+            }, [profile, calculations]);
+
+            // Ekstraksi Rencana Menu menjadi Daftar Belanja
+            const groceryList = useMemo(() => {
+                const isVegan = profile.dietType === 'vegan';
+                const isVeg = profile.dietType === 'vegetarian' || isVegan;
+                const isLowCarb = profile.healthCondition === 'diabetes';
+                const isLowFat = profile.healthCondition === 'cholesterol';
+                const isGerd = profile.healthCondition === 'gerd';
+
+                return [
+                    { category: '🌾 Karbohidrat Pokok', items: [ isLowCarb ? 'Beras Merah (1-2 Kg)' : 'Beras Putih (1-2 Kg)', 'Roti Gandum (1 Bungkus)', 'Rolled Oat / Oatmeal', !isLowCarb ? 'Kentang (1 Kg)' : null ].filter(Boolean) },
+                    { category: '🥩 Sumber Protein', items: [ isVeg ? 'Tempe (3 Papan)' : 'Dada Ayam Fillet (1 Kg)', isVeg ? 'Tahu Sutra / Tahu Putih (5 Bungkus)' : 'Ikan Nila/Tuna Segar (1 Kg)', isVegan ? 'Susu Kedelai / Almond' : 'Telur Ayam (1 Rak / 15 Butir)', isVeg ? 'Jamur Tiram / Kancing' : 'Daging Sapi Tanpa Lemak (500g)' ].filter(Boolean) },
+                    { category: '🥦 Sayur & Buah', items: [ 'Pisang (1 Sisir)', isGerd ? 'Melon / Semangka (1 Buah)' : 'Apel / Pir (1 Kg)', 'Brokoli (2 Bonggol)', 'Bayam & Jagung Manis (Untuk Sayur Bening)', isLowCarb ? 'Selada, Tomat, Timun (Untuk Salad)' : null, 'Bawang Putih, Bawang Merah, Cabai (Bumbu Dasar)' ].filter(Boolean) },
+                    { category: '🧀 Camilan & Lainnya', items: [ isVegan ? 'Kacang Edamame (500g)' : 'Yogurt Rendah Lemak (3-4 Cup)', isLowFat ? 'Minyak Zaitun (Olive Oil) / Minyak Kanola' : 'Minyak Goreng Secukupnya', 'Teh Hijau / Kopi (Tanpa Gula)' ].filter(Boolean) }
+                ];
+            }, [profile]);
+
+            const toggleGroceryItem = (item) => {
+                setCheckedGroceries(prev => ({ ...prev, [item]: !prev[item] }));
+            };
+
+            // Edukasi & Tips Otomatis Berdasarkan Profil
+            const personalizedTips = useMemo(() => {
+                let tips = [];
+                tips.push({ id: 't1', category: 'Fundamental', title: 'Kunci Metabolisme', content: 'Pastikan Anda memenuhi target kalori harian. Air minum juga mempercepat pembakaran kalori.', image: 'https://placehold.co/400x200/059669/ffffff?text=Hidrasi+%26+Kalori' });
+                if (calculations.bmiStatus === 'Obesitas' || calculations.bmiStatus === 'Kelebihan Berat Badan') {
+                    tips.push({ id: 't2', category: 'Olahraga', title: 'Olahraga Low-Impact', content: 'Hindari lari keras agar sendi tidak sakit. Coba renang atau sepeda.', image: 'https://placehold.co/400x200/10b981/ffffff?text=Olahraga+Aman' });
+                }
+                if (profile.healthCondition === 'diabetes') {
+                    tips.push({ id: 't4', category: 'Diabetes', title: 'Indeks Glikemik Rendah', content: `Target Karbohidrat Anda diturunkan. Fokuslah pada Nasi Merah, Ubi, dan Oat.`, image: 'https://placehold.co/400x200/ef4444/ffffff?text=Kontrol+Gula' });
+                }
+                return tips;
+            }, [profile, calculations]);
+
+            // Handlers
+            const handleProfileChange = (e) => setProfile(prev => ({ ...prev, [e.target.name]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }));
+            
+            const saveProfileToCloud = async () => {
+                if (!user) return;
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'data'), profile);
+                    setAppState('dashboard');
+                    showNotification('Profil berhasil disimpan!');
+                } catch (error) { console.error(error); }
+            };
+
+            const handleAuthChange = (e) => setAuthForm({...authForm, [e.target.name]: e.target.value});
+
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                setAuthLoading(true); setAuthErrorMsg(null);
+                try {
+                    await signInWithEmailAndPassword(auth, authForm.email, authForm.password);
+                    setAuthForm({email: '', password: ''});
+                } catch (error) {
+                    let errorMsg = 'Gagal: Email atau sandi salah.';
+                    if (error.code === 'auth/invalid-credential') errorMsg = 'Email / Sandi tidak cocok.';
+                    setAuthErrorMsg(errorMsg);
+                }
+                setAuthLoading(false);
+            };
+
+            const handleRegister = async (e) => {
+                e.preventDefault();
+                setAuthLoading(true); setAuthErrorMsg(null);
+                try {
+                    await createUserWithEmailAndPassword(auth, authForm.email, authForm.password);
+                    setAuthForm({email: '', password: ''});
+                } catch (error) {
+                    let errorMsg = 'Terjadi kesalahan.';
+                    if (error.code === 'auth/email-already-in-use') errorMsg = 'Email sudah terdaftar. Silakan Masuk (Login).';
+                    else if (error.code === 'auth/weak-password') errorMsg = 'Sandi minimal 6 karakter.';
+                    else if (error.code === 'auth/operation-not-allowed') errorMsg = 'Admin: Aktifkan "Email/Password" di Firebase Console & simpan.';
+                    setAuthErrorMsg(errorMsg);
+                }
+                setAuthLoading(false);
+            };
+
+            const addTodo = async (e) => {
+                e.preventDefault();
+                if (!user) return;
+                const text = e.target.todoText.value;
+                if (text) {
+                    await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'todos'), { text, completed: false });
+                    e.target.reset();
+                }
+            };
+
+            const toggleTodo = async (id, currentStatus) => {
+                if (!user) return;
+                await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'todos', id), { completed: !currentStatus });
+            };
+
+            const deleteTodo = async (id) => {
+                if (!user) return;
+                await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'todos', id));
+            };
+
+            const toggleWorkout = async (dayId, currentStatus) => {
+                if (!user) return;
+                const newProgress = { ...workoutProgress, [dayId]: !currentStatus };
+                setWorkoutProgress(newProgress);
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'workoutProgress', 'data'), newProgress, { merge: true });
+            };
+
+            const handleAddWeight = async (e) => {
+                e.preventDefault();
+                if (!user || !newWeightInput) return;
+                const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+                const weightValue = parseFloat(newWeightInput);
+                const updatedLogs = [...weightHistory.filter(log => log.date !== today), { date: today, weight: weightValue }];
+                
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'weightHistory', 'data'), { logs: updatedLogs });
+                const newProfile = { ...profile, weight: weightValue };
+                setProfile(newProfile);
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'data'), newProfile);
+                setNewWeightInput('');
+                showNotification('Berat terbaru dicatat!');
+            };
+
+            const updateDailyLogCloud = async (newLog) => {
+                if (!user) return;
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'dailyLog', 'data'), newLog);
+            };
+
+            const updateWater = (delta) => {
+                const newAmount = Math.max(0, dailyLog.water + delta);
+                const newLog = { ...dailyLog, water: newAmount };
+                setDailyLog(newLog);
+                updateDailyLogCloud(newLog);
+            };
+
+            const addFoodToLog = (food) => {
+                const newLog = { ...dailyLog, meals: { ...dailyLog.meals, [selectedMealType]: [...dailyLog.meals[selectedMealType], { id: Date.now().toString(), name: food.name, calories: food.cal, protein: food.p, carbs: food.c, fat: food.f }] } };
+                setDailyLog(newLog);
+                updateDailyLogCloud(newLog);
+                setIsAddingFood(false);
+                showNotification('Makanan tersimpan!');
+            };
+
+            const deleteFood = (mealId, foodId) => {
+                const newLog = { ...dailyLog, meals: { ...dailyLog.meals, [mealId]: dailyLog.meals[mealId].filter(f => f.id !== foodId) } };
+                setDailyLog(newLog);
+                updateDailyLogCloud(newLog);
+            };
+
+            const handleLogout = async () => { await signOut(auth); setAppState('landing'); showNotification('Berhasil keluar.'); };
+
+            // Render Functions
+            const renderLanding = () => (
+                <div className="h-[100dvh] bg-emerald-500 flex flex-col p-6 animate-fade-in text-center justify-center relative overflow-hidden">
+                <div className="relative z-10 bg-white p-8 rounded-[2rem] shadow-2xl flex flex-col items-center">
+                    <div className="bg-emerald-100 p-4 rounded-full mb-6"><Icon name="Activity" size={48} className="text-emerald-500" /></div>
+                    <h1 className="text-3xl font-black text-gray-800 mb-2">NutriTrack</h1>
+                    <p className="text-gray-500 mb-8 font-medium text-sm">Asisten Diet Pribadi Anda</p>
+                    <div className="w-full space-y-3">
+                    <button onClick={() => setAppState('login')} className="w-full bg-emerald-500 text-white font-bold py-3.5 rounded-xl hover:bg-emerald-600 transition">Sudah Punya Akun (Masuk)</button>
+                    <button onClick={() => setAppState('register')} className="w-full bg-emerald-50 text-emerald-600 font-bold py-3.5 rounded-xl border border-emerald-200 hover:bg-emerald-100 transition">Pengguna Baru (Daftar)</button>
+                    <button onClick={async () => {
+                        setAppState('loading');
+                        try { await signInAnonymously(auth); } 
+                        catch (error) { setAppState('landing'); showNotification("Aktifkan Anonymous login di Firebase."); }
+                    }} className="w-full text-gray-400 font-semibold py-3 hover:text-gray-600 transition text-sm">Lanjutkan sebagai Tamu</button>
+                    </div>
+                </div>
+                </div>
+            );
+
+            const renderAuthForm = (isLogin) => (
+                <div className="h-[100dvh] bg-gray-50 flex flex-col p-6 animate-fade-in relative z-50">
+                <button onClick={() => setAppState('landing')} className="absolute top-6 left-6 p-2 bg-white rounded-full text-gray-500 hover:text-emerald-500 transition"><Icon name="ChevronLeft" size={24} /></button>
+                <div className="flex-1 flex flex-col justify-center max-w-sm w-full mx-auto">
+                    <div className="bg-white p-8 rounded-[2rem] shadow-xl border border-gray-100">
+                    <h2 className="text-2xl font-black text-gray-800 mb-2">{isLogin ? 'Selamat Datang' : 'Buat Akun'}</h2>
+                    {authErrorMsg && (
+                        <div className="mb-6 bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-xs font-medium animate-fade-in">
+                        <span className="font-bold block mb-1">Gagal:</span>{authErrorMsg}
+                        </div>
+                    )}
+                    <form onSubmit={isLogin ? handleLogin : handleRegister} className="space-y-4">
+                        <div><input type="email" name="email" value={authForm.email} onChange={handleAuthChange} required className="w-full border-2 border-gray-100 rounded-xl p-3 focus:border-emerald-500 outline-none bg-gray-50 text-sm" placeholder="Email Anda" /></div>
+                        <div><input type="password" name="password" value={authForm.password} onChange={handleAuthChange} required minLength="6" className="w-full border-2 border-gray-100 rounded-xl p-3 focus:border-emerald-500 outline-none bg-gray-50 text-sm" placeholder="Sandi minimal 6 karakter" /></div>
+                        <button type="submit" disabled={authLoading} className="w-full bg-emerald-500 text-white font-bold py-3.5 rounded-xl hover:bg-emerald-600 transition flex justify-center items-center mt-2">
+                        {authLoading ? <Icon name="Loader2" className="animate-spin" size={20} /> : (isLogin ? 'Masuk' : 'Daftar')}
+                        </button>
+                    </form>
+                    <p className="text-center text-xs text-gray-500 mt-6 font-medium">
+                        <button type="button" onClick={() => setAppState(isLogin ? 'register' : 'login')} className="text-emerald-500 font-bold hover:underline">{isLogin ? 'Daftar di sini' : 'Masuk di sini'}</button>
+                    </p>
+                    </div>
+                </div>
+                </div>
+            );
+
+            const renderOnboarding = () => {
+                const nextStep = () => setOnboardingStep(p => Math.min(p + 1, 4));
+                const prevStep = () => setOnboardingStep(p => Math.max(p - 1, 1));
+                return (
+                <div className="h-[100dvh] bg-emerald-500 flex flex-col p-4 sm:p-6 animate-fade-in relative z-50 overflow-hidden">
+                    <div className="flex-1 bg-white rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col overflow-hidden">
+                    <div className="flex justify-between items-center mb-6 flex-shrink-0">
+                        <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Skrining Awal</h1>
+                        <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold">Langkah {onboardingStep} / 4</span>
+                    </div>
+                    <div className="flex-1 overflow-y-auto hide-scrollbar space-y-6 pb-4">
+                        {onboardingStep === 1 && (
+                        <div className="animate-slide-up space-y-4">
+                            <h2 className="text-xl font-bold text-emerald-600 mb-2">1. Data Fisik</h2>
+                            <input type="text" name="name" value={profile.name} onChange={handleProfileChange} className="w-full border-2 border-gray-100 rounded-xl p-3" placeholder="Nama Panggilan" />
+                            <div className="flex gap-4">
+                            <select name="gender" value={profile.gender} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 bg-white flex-1"><option value="male">Pria</option><option value="female">Wanita</option></select>
+                            <input type="number" name="age" value={profile.age} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 flex-1" placeholder="Usia" />
+                            </div>
+                            <div className="flex gap-4">
+                            <input type="number" name="height" value={profile.height} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 flex-1" placeholder="Tinggi (cm)" />
+                            <input type="number" name="weight" value={profile.weight} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 flex-1" placeholder="Berat (kg)" />
+                            </div>
+                        </div>
+                        )}
+                        {onboardingStep === 2 && (
+                        <div className="animate-slide-up space-y-4">
+                            <h2 className="text-xl font-bold text-emerald-600 mb-2">2. Aktivitas & Target</h2>
+                            <select name="goal" value={profile.goal} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 bg-white">
+                            <option value="lose">Turun Berat Badan (Defisit)</option>
+                            <option value="maintain">Jaga Berat Badan</option>
+                            <option value="gain">Naik Massa / Otot (Surplus)</option>
+                            </select>
+                            <select name="activityLevel" value={profile.activityLevel} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 bg-white">
+                            <option value="sedentary">Sangat Jarang Olahraga</option>
+                            <option value="light">Ringan (1-3x seminggu)</option>
+                            <option value="moderate">Sedang (3-5x seminggu)</option>
+                            <option value="active">Aktif (Setiap Hari)</option>
+                            </select>
+                        </div>
+                        )}
+                        {onboardingStep === 3 && (
+                        <div className="animate-slide-up space-y-4">
+                            <h2 className="text-xl font-bold text-rose-500 mb-2">3. Medis Khusus</h2>
+                            <div className="space-y-2">
+                            {[{ id: 'normal', label: 'Sehat / Normal' }, { id: 'diabetes', label: 'Diabetes' }, { id: 'gerd', label: 'GERD / Asam Lambung' }, { id: 'hypertension', label: 'Hipertensi' }, { id: 'cholesterol', label: 'Kolesterol Tinggi' }].map(c => (
+                                <button key={c.id} onClick={() => setProfile({...profile, healthCondition: c.id})} className={`w-full text-left p-4 rounded-xl border-2 ${profile.healthCondition === c.id ? 'border-rose-500 bg-rose-50 font-bold text-rose-700' : 'border-gray-100 text-gray-600'}`}>{c.label}</button>
+                            ))}
+                            </div>
+                        </div>
+                        )}
+                        {onboardingStep === 4 && (
+                        <div className="animate-slide-up space-y-4">
+                            <h2 className="text-xl font-bold text-blue-500 mb-2">4. Pola Diet</h2>
+                            <select name="dietType" value={profile.dietType} onChange={handleProfileChange} className="w-full border-2 rounded-xl p-3 bg-white">
+                            <option value="omnivore">Pemakan Segala</option>
+                            <option value="vegetarian">Vegetarian</option>
+                            <option value="vegan">Vegan (100% Nabati)</option>
+                            </select>
+                            <div className="bg-emerald-50 p-4 rounded-xl mt-6 border border-emerald-100 text-center">
+                            <h3 className="font-bold text-emerald-800">Target Harian: {calculations.targetCalories} kcal</h3>
+                            </div>
+                        </div>
+                        )}
+                    </div>
+                    <div className="mt-4 flex justify-between pt-4 border-t border-gray-100 flex-shrink-0">
+                        {onboardingStep > 1 ? <button onClick={prevStep} className="p-3 text-gray-400"><Icon name="ChevronLeft" size={24}/></button> : <div/>}
+                        {onboardingStep < 4 ? <button onClick={nextStep} className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2">Lanjut <Icon name="ChevronRight" size={20}/></button> 
+                                            : <button onClick={saveProfileToCloud} className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2"><Icon name="Check" size={20}/> Simpan</button>}
+                    </div>
+                    </div>
+                </div>
+                );
+            };
+
+            const renderDashboard = () => {
+                const calPercentage = Math.min((currentMacros.calories / calculations.targetCalories) * 100, 100);
+                return (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                    <header className="flex justify-between items-center bg-emerald-500 text-white p-5 -mx-6 -mt-6 rounded-b-[2rem] shadow-md">
+                    <div>
+                        <p className="text-emerald-100 text-sm">Halo, {profile.name || 'Sobat Sehat'}</p>
+                        <h1 className="text-xl font-bold">Ringkasan Hari Ini</h1>
+                    </div>
+                    <Icon name="Flame" size={32} className="text-yellow-300 drop-shadow-md" />
+                    </header>
+                    <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-50 flex items-center justify-between -mt-4 relative z-10">
+                    <div className="text-center"><p className="text-xs text-gray-500 mb-1">Target</p><p className="font-bold text-gray-800">{calculations.targetCalories}</p></div>
+                    <div className="relative flex justify-center items-center w-28 h-28">
+                        <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                        <path className="text-gray-100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="3.5" />
+                        <path className="text-emerald-500 transition-all duration-1000" strokeDasharray={`${calPercentage}, 100`} d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                        </svg>
+                        <div className="absolute text-center">
+                        <span className="text-2xl font-black text-emerald-600 block leading-none">{Math.max(0, calculations.targetCalories - currentMacros.calories)}</span>
+                        <span className="text-[10px] text-gray-400 font-bold uppercase">Sisa Kcal</span>
+                        </div>
+                    </div>
+                    <div className="text-center"><p className="text-xs text-gray-500 mb-1">Terpakai</p><p className="font-bold text-gray-800">{currentMacros.calories}</p></div>
+                    </div>
+
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-gray-50">
+                    <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><Icon name="Target" size={18} className="text-indigo-500"/> Makronutrisi</h3>
+                    <div className="space-y-4">
+                        <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="font-semibold text-gray-600">Karbohidrat</span><span className="text-gray-400">{currentMacros.carbs}g / {calculations.targetCarbs}g</span></div>
+                        <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden"><div className="bg-amber-400 h-2.5 rounded-full" style={{ width: `${Math.min((currentMacros.carbs / calculations.targetCarbs) * 100, 100)}%` }}></div></div>
+                        </div>
+                        <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="font-semibold text-gray-600">Protein</span><span className="text-gray-400">{currentMacros.protein}g / {calculations.targetProtein}g</span></div>
+                        <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden"><div className="bg-rose-400 h-2.5 rounded-full" style={{ width: `${Math.min((currentMacros.protein / calculations.targetProtein) * 100, 100)}%` }}></div></div>
+                        </div>
+                        <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="font-semibold text-gray-600">Lemak</span><span className="text-gray-400">{currentMacros.fat}g / {calculations.targetFat}g</span></div>
+                        <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden"><div className="bg-blue-400 h-2.5 rounded-full" style={{ width: `${Math.min((currentMacros.fat / calculations.targetFat) * 100, 100)}%` }}></div></div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div className="bg-blue-50 rounded-3xl p-5 flex items-center justify-between border border-blue-100">
+                    <div><h3 className="font-bold text-blue-900 flex items-center gap-1.5"><Icon name="Droplets" size={18}/> Air Putih</h3></div>
+                    <div className="flex items-center gap-3">
+                        <button onClick={() => updateWater(-1)} className="w-8 h-8 rounded-full bg-white text-blue-500 font-bold shadow flex items-center justify-center">-</button>
+                        <span className="text-xl font-bold text-blue-900 w-6 text-center">{dailyLog.water}</span>
+                        <button onClick={() => updateWater(1)} className="w-8 h-8 rounded-full bg-blue-500 text-white font-bold shadow flex items-center justify-center">+</button>
+                    </div>
+                    </div>
+                </div>
+                );
+            };
+
+            const renderTracker = () => {
+                const mealTypes = [{ id: 'breakfast', label: 'Sarapan', icon: '☀️' }, { id: 'lunch', label: 'Makan Siang', icon: '🌞' }, { id: 'dinner', label: 'Makan Malam', icon: '🌙' }, { id: 'snacks', label: 'Camilan', icon: '🍎' }];
+                return (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                    <h2 className="text-2xl font-bold text-gray-800">Catatan Makanan</h2>
+                    {mealTypes.map((meal) => {
+                    const foods = dailyLog.meals[meal.id];
+                    return (
+                        <div key={meal.id} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="font-bold text-gray-800 flex items-center gap-2"><span className="text-xl">{meal.icon}</span> {meal.label}</h3>
+                            <span className="text-sm font-semibold bg-emerald-50 text-emerald-600 px-3 py-1 rounded-full">{foods.reduce((a, b) => a + b.calories, 0)} kcal</span>
+                        </div>
+                        {foods.length > 0 ? (
+                            <div className="space-y-3 mb-4">
+                            {foods.map(food => (
+                                <div key={food.id} className="flex justify-between items-center border-b border-gray-50 pb-2">
+                                <div><p className="font-medium text-sm text-gray-700">{food.name}</p></div>
+                                <div className="flex items-center gap-3"><span className="font-bold text-sm text-gray-600">{food.calories}</span><button onClick={() => deleteFood(meal.id, food.id)} className="text-red-300 hover:text-red-500"><Icon name="Trash2" size={16} /></button></div>
+                                </div>
+                            ))}
+                            </div>
+                        ) : <p className="text-xs text-gray-400 italic mb-4">Belum ada catatan.</p>}
+                        <button onClick={() => { setSelectedMealType(meal.id); setIsAddingFood(true); }} className="w-full py-2 bg-emerald-50 text-emerald-600 rounded-xl text-sm font-semibold flex justify-center items-center gap-1"><Icon name="Plus" size={18} /> Tambah</button>
+                        </div>
+                    );
+                    })}
+                </div>
+                );
+            };
+
+            const renderMealPlan = () => (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                <div className="flex justify-between items-end mb-2">
+                    <div>
+                    <h2 className="text-2xl font-bold text-gray-800">Menu Mingguan</h2>
+                    <p className="text-sm text-gray-500 mt-1">Disesuaikan untuk {calculations.targetCalories} kcal.</p>
+                    </div>
+                    <button 
+                    onClick={() => setShowGroceryList(!showGroceryList)} 
+                    className={`p-2.5 rounded-xl transition flex items-center gap-2 shadow-sm border ${showGroceryList ? 'bg-gray-800 text-white border-gray-800' : 'bg-emerald-50 text-emerald-600 border-emerald-100 hover:bg-emerald-100'}`}
+                    >
+                    <Icon name="ShoppingCart" size={20} />
+                    <span className="text-sm font-bold hidden sm:inline">{showGroceryList ? 'Tutup Daftar' : 'Belanja'}</span>
+                    </button>
+                </div>
+
+                {showGroceryList ? (
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-emerald-100 animate-slide-up mb-6">
+                    <div className="border-b border-gray-100 pb-3 mb-4">
+                        <h3 className="font-bold text-gray-800 text-lg">📝 Daftar Belanja Pintar</h3>
+                        <p className="text-xs text-gray-500 mt-1">Bahan makanan untuk porsi 1 minggu Anda.</p>
+                    </div>
+                    
+                    <div className="space-y-6">
+                        {groceryList.map((category, idx) => (
+                        <div key={idx}>
+                            <h4 className="font-bold text-emerald-600 text-sm mb-2">{category.category}</h4>
+                            <div className="space-y-2">
+                            {category.items.map((item, i) => {
+                                const isChecked = checkedGroceries[`${idx}-${i}`];
+                                return (
+                                <div 
+                                    key={i} 
+                                    onClick={() => toggleGroceryItem(`${idx}-${i}`)}
+                                    className={`flex items-start gap-3 p-2.5 rounded-xl border transition cursor-pointer ${isChecked ? 'bg-gray-50 border-gray-200 opacity-60' : 'bg-white border-gray-100 hover:border-emerald-200'}`}
+                                >
+                                    <div className={`mt-0.5 w-5 h-5 rounded flex items-center justify-center border-2 flex-shrink-0 transition-colors ${isChecked ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 text-transparent'}`}>
+                                    <Icon name="Check" size={14} strokeWidth={3} />
+                                    </div>
+                                    <span className={`text-sm font-medium ${isChecked ? 'line-through text-gray-500' : 'text-gray-700'}`}>{item}</span>
+                                </div>
+                                );
+                            })}
+                            </div>
+                        </div>
+                        ))}
+                    </div>
+                    </div>
+                ) : (
+                    <>
+                    <div className="flex overflow-x-auto gap-3 pb-2 hide-scrollbar -mx-6 px-6">
+                        {weeklyMealPlan.map((plan) => (
+                        <button key={plan.id} onClick={() => setActivePlanDay(plan.id)} className={`flex-shrink-0 px-6 py-3 rounded-2xl font-bold transition-all ${activePlanDay === plan.id ? 'bg-emerald-500 text-white shadow-lg' : 'bg-white text-gray-400 border border-gray-100'}`}>
+                            {plan.dayName}
+                        </button>
+                        ))}
+                    </div>
+                    <div className="space-y-4">
+                        {weeklyMealPlan[activePlanDay].meals.map((meal) => (
+                        <div key={meal.id} className="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 relative overflow-hidden group">
+                            <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-400"></div>
+                            <div className="flex justify-between items-start mb-2">
+                            <div className="flex items-center gap-2 text-gray-500 text-xs font-bold uppercase tracking-wider"><span className="text-base">{meal.icon}</span> {meal.type} • {meal.time}</div>
+                            <span className="text-sm font-bold bg-gray-50 text-emerald-600 px-3 py-1 rounded-full">{meal.cal} kcal</span>
+                            </div>
+                            <p className="text-gray-800 font-semibold leading-snug mt-2">{meal.name}</p>
+                        </div>
+                        ))}
+                    </div>
+                    </>
+                )}
+                </div>
+            );
+
+            const renderTodos = () => (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                <h2 className="text-2xl font-bold text-gray-800">Aktivitas Anda</h2>
+                
+                <div className="bg-orange-50 rounded-3xl p-5 border border-orange-100 shadow-sm">
+                    <h3 className="font-bold text-orange-900 flex items-center gap-2 mb-4"><Icon name="Dumbbell" size={18}/> Olahraga Mingguan</h3>
+                    <div className="space-y-2.5">
+                    {weeklyWorkoutPlan.map((workout) => {
+                        const isDone = workoutProgress[workout.id];
+                        return (
+                        <div key={workout.id} onClick={() => toggleWorkout(workout.id, isDone)} className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer ${isDone ? 'bg-orange-100/50 border-orange-200' : 'bg-white hover:border-orange-200 shadow-sm'}`}>
+                            <div className="flex items-center gap-3.5">
+                            <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 flex-shrink-0 ${isDone ? 'bg-orange-500 border-orange-500 text-white' : 'border-gray-200'}`}><Icon name="Check" size={14} strokeWidth={3} /></div>
+                            <div>
+                                <p className={`text-sm font-bold ${isDone ? 'text-orange-800/60 line-through' : 'text-gray-800'}`}>{workout.dayName}: <span className="font-medium">{workout.icon} {workout.name}</span></p>
+                                <p className={`text-[11px] mt-0.5 ${isDone ? 'text-orange-700/50' : 'text-gray-500'}`}>{workout.duration} • {workout.cal} kcal</p>
+                            </div>
+                            </div>
+                        </div>
+                        );
+                    })}
+                    </div>
+                </div>
+
+                <div>
+                    <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2"><Icon name="CheckSquare" size={18} className="text-indigo-500"/> Target Kustom</h3>
+                    <form onSubmit={addTodo} className="flex gap-2 mb-3">
+                    <input type="text" name="todoText" placeholder="Cth: Tidur max jam 10..." className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500" />
+                    <button type="submit" className="bg-indigo-500 text-white p-3 rounded-xl hover:bg-indigo-600 transition shadow-sm"><Icon name="Plus" size={20}/></button>
+                    </form>
+                    <div className="space-y-2">
+                    {todos.map(todo => (
+                        <div key={todo.id} className={`flex items-center justify-between p-3.5 rounded-xl border ${todo.completed ? 'bg-indigo-50 border-indigo-100' : 'bg-white border-gray-100'}`}>
+                        <div className="flex items-center gap-3 cursor-pointer flex-1" onClick={() => toggleTodo(todo.id, todo.completed)}>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 ${todo.completed ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-gray-300'}`}><Icon name="Check" size={12} strokeWidth={3} /></div>
+                            <span className={`text-sm font-medium ${todo.completed ? 'line-through text-gray-500' : 'text-gray-700'}`}>{todo.text}</span>
+                        </div>
+                        <button onClick={() => deleteTodo(todo.id)} className="text-red-300 hover:text-red-500 p-1.5"><Icon name="Trash2" size={16}/></button>
+                        </div>
+                    ))}
+                    </div>
+                </div>
+                </div>
+            );
+
+            const renderTips = () => (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm"><h2 className="text-xl font-bold text-emerald-800">Tips Pintar</h2></div>
+                <div className="grid gap-4">
+                    {personalizedTips.map((tip) => (
+                    <div key={tip.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <img src={tip.image} alt={tip.title} className="w-full h-32 object-cover" />
+                        <div className="p-4">
+                        <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider bg-emerald-50 px-2 py-1 rounded-md">{tip.category}</span>
+                        <h3 className="text-lg font-bold text-gray-800 mt-2 mb-2">{tip.title}</h3>
+                        <p className="text-sm text-gray-600 leading-relaxed">{tip.content}</p>
+                        </div>
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+
+            const renderProfile = () => {
+                const chartData = weightHistory.length > 0 ? weightHistory : [{ date: 'Awal', weight: profile.weight }];
+                const minW = Math.min(...chartData.map(d => d.weight)) - 2;
+                const maxW = Math.max(...chartData.map(d => d.weight)) + 2;
+                const range = maxW - minW === 0 ? 1 : maxW - minW;
+                const chartHeight = 100, chartWidth = 300;
+                const stepX = chartData.length > 1 ? chartWidth / (chartData.length - 1) : chartWidth;
+                const points = chartData.map((d, i) => `${i * stepX},${chartHeight - ((d.weight - minW) / range) * chartHeight}`).join(' ');
+
+                return (
+                <div className="space-y-6 pb-20 animate-fade-in">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">Profil Saya</h2>
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-gray-100">
+                    <div className="flex justify-between items-end mb-4">
+                        <div><h3 className="font-bold text-gray-800 flex items-center gap-2"><Icon name="LineChart" size={18} className="text-emerald-500"/> Progres Berat</h3><p className="text-xs text-gray-500 mt-1">Target: <span className="font-bold text-emerald-600">{profile.targetWeight} kg</span></p></div>
+                        <div><span className="text-2xl font-black text-gray-800">{profile.weight}</span><span className="text-sm font-bold text-gray-400"> kg</span></div>
+                    </div>
+                    <div className="w-full h-32 mt-4 mb-2 relative">
+                        {chartData.length > 1 ? (
+                        <svg viewBox={`-10 -10 ${chartWidth + 20} ${chartHeight + 20}`} className="w-full h-full overflow-visible">
+                            <polyline points={points} fill="none" stroke="#10b981" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                            {chartData.map((d, i) => (
+                            <g key={i}>
+                                <circle cx={i * stepX} cy={chartHeight - ((d.weight - minW) / range) * chartHeight} r="5" fill="#fff" stroke="#10b981" strokeWidth="2.5" />
+                                {(i === 0 || i === chartData.length - 1) && <text x={i * stepX} y={chartHeight + 18} fontSize="10" fill="#9ca3af" textAnchor={i === 0 ? "start" : "end"}>{d.date}</text>}
+                            </g>
+                            ))}
+                        </svg>
+                        ) : <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 rounded-xl border border-dashed border-gray-200"><p className="text-xs text-gray-400 font-medium">Belum cukup data grafik.</p></div>}
+                    </div>
+                    <form onSubmit={handleAddWeight} className="flex gap-2 mt-4 pt-4 border-t border-gray-50">
+                        <input type="number" step="0.1" placeholder="Input berat hari ini (kg)" value={newWeightInput} onChange={(e) => setNewWeightInput(e.target.value)} className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-2 text-sm outline-none focus:border-emerald-500" required />
+                        <button type="submit" className="bg-emerald-500 text-white px-4 py-2 rounded-xl font-bold shadow-sm">Simpan</button>
+                    </form>
+                    </div>
+
+                    <button onClick={() => {setAppState('onboarding'); setOnboardingStep(1);}} className="w-full bg-blue-50 text-blue-600 font-bold py-3 rounded-xl border border-blue-200 flex justify-center items-center gap-2 hover:bg-blue-100 transition"><Icon name="Activity" size={18}/> Ulangi Skrining</button>
+
+                    <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 space-y-4">
+                    <h3 className="font-semibold text-gray-800 border-b pb-2">Pengaturan</h3>
+                    <p className="text-sm text-gray-600 flex justify-between"><span>Email</span> <span className="font-medium">{user?.email || 'Tamu'}</span></p>
+                    <button onClick={handleLogout} className="w-full bg-red-50 text-red-600 font-bold py-3 rounded-xl border border-red-100 mt-4">Keluar Akun</button>
+                    </div>
+                </div>
+                );
+            };
+
+            return (
+                <div className="font-sans antialiased bg-gray-50 text-gray-800 h-[100dvh] flex flex-col relative overflow-hidden">
+                {notification && <div className="fixed top-4 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full text-sm font-semibold shadow-2xl z-[100] animate-fade-in whitespace-nowrap flex items-center gap-2"><Icon name="CheckCircle2" size={16} className="text-emerald-400"/> {notification}</div>}
+
+                {appState === 'loading' && <div className="h-full flex flex-col items-center justify-center bg-emerald-500 text-white"><Icon name="Loader2" className="animate-spin mb-4" size={48} /></div>}
+                {appState === 'landing' && renderLanding()}
+                {appState === 'login' && renderAuthForm(true)}
+                {appState === 'register' && renderAuthForm(false)}
+                {appState === 'onboarding' && renderOnboarding()}
+
+                {appState === 'dashboard' && (
+                    <>
+                    <div className="flex-1 overflow-y-auto p-6 hide-scrollbar relative">
+                        {activeTab === 'dashboard' && renderDashboard()}
+                        {activeTab === 'tracker' && renderTracker()}
+                        {activeTab === 'menu' && renderMealPlan()}
+                        {activeTab === 'todos' && renderTodos()}
+                        {activeTab === 'tips' && renderTips()}
+                        {activeTab === 'profile' && renderProfile()}
+                    </div>
+                    <nav className="flex-shrink-0 w-full max-w-md mx-auto bg-white border-t border-gray-100 flex justify-between items-end px-2 pt-2 pb-5 z-40 rounded-t-[2rem] shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.1)]">
+                        {[{ id: 'dashboard', icon: 'Home', label: 'Beranda' }, { id: 'tracker', icon: 'CheckSquare', label: 'Catat' }, { id: 'menu', icon: 'Calendar', label: 'Menu' }, { id: 'todos', icon: 'Dumbbell', label: 'Aktivitas' }, { id: 'tips', icon: 'Lightbulb', label: 'Tips' }, { id: 'profile', icon: 'User', label: 'Profil' }].map(tab => (
+                        <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex flex-col items-center p-2 rounded-2xl w-16 transition-all duration-300 ${activeTab === tab.id ? 'text-emerald-500 transform -translate-y-2' : 'text-gray-400 hover:bg-gray-50'}`}>
+                            <div className={`mb-1 p-2 rounded-xl transition-all duration-300 ${activeTab === tab.id ? 'bg-emerald-100 shadow-inner' : 'bg-transparent'}`}><Icon name={tab.icon} size={22} strokeWidth={activeTab === tab.id ? 2.5 : 2} /></div>
+                            <span className="text-[9px] font-bold">{tab.label}</span>
+                        </button>
+                        ))}
+                    </nav>
+                    </>
+                )}
+
+                {isAddingFood && (
+                    <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex flex-col justify-end">
+                    <div className="bg-white rounded-t-[2rem] p-6 animate-slide-up max-h-[85vh] overflow-y-auto">
+                        <div className="flex justify-between items-center mb-6"><h3 className="text-xl font-bold text-gray-800">Pilih Cepat</h3><button onClick={() => setIsAddingFood(false)} className="bg-gray-100 p-2 rounded-full text-gray-500"><Icon name="Plus" size={20} className="transform rotate-45" /></button></div>
+                        <div className="grid grid-cols-2 gap-3 mb-6">
+                        {[{ name: 'Nasi Putih (1 Porsi)', cal: 204, p: 4, c: 44, f: 0 }, { name: 'Nasi Merah (1 Porsi)', cal: 110, p: 3, c: 23, f: 1 }, { name: 'Dada Ayam Bakar', cal: 165, p: 31, c: 0, f: 3 }, { name: 'Telur Rebus (1 Btr)', cal: 78, p: 6, c: 1, f: 5 }, { name: 'Tahu / Tempe', cal: 150, p: 10, c: 9, f: 9 }, { name: 'Pisang / Apel', cal: 89, p: 1, c: 23, f: 0 }].map((f, i) => (
+                            <button key={i} onClick={() => addFoodToLog(f)} className="text-left bg-gray-50 border border-gray-100 p-3 rounded-xl hover:bg-emerald-50"><p className="font-semibold text-sm text-gray-800">{f.name}</p><p className="text-xs text-emerald-600 mt-1 font-medium">{f.cal} kcal</p></button>
+                        ))}
+                        </div>
+                    </div>
+                    </div>
+                )}
+
+                <style dangerouslySetInnerHTML={{__html: `
+                    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+                    .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+                    .animate-slide-up { animation: slideUp 0.3s ease-out forwards; }
+                    .hide-scrollbar::-webkit-scrollbar { display: none; }
+                    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+                    input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+                `}} />
+                </div>
+            );
+        };
+
+        // Render React App ke dalam DOM
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
